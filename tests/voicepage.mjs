@@ -1,0 +1,16 @@
+// Talking to Tenpiece in a real browser, with a pretend microphone and pretend connectors. node tests/voicepage.mjs <prefix for pictures>
+import { createRequire } from 'module'; const { chromium } = createRequire(process.env.PLAYWRIGHT || import.meta.url)('playwright'); import { spawn, execSync } from 'child_process';
+const app = spawn('python', ['tests/cloud.py', 'serve'], { cwd: new URL('..', import.meta.url), stdio: 'ignore' }), U = `http://localhost:${process.env.TEST_PORT || 8165}/`, out = process.argv[2] || 'voice', no = []; let n = 0; const ok = (w, g, s = '') => { n++; if (!g) { no.push(w); console.log('FAIL', w, '|', String(s).slice(0, 300)); } };
+let b; try {
+  for (let i = 0; i < 60; i++) { try { await fetch(U + 'api/health'); break; } catch { await new Promise(r => setTimeout(r, 200)); } }
+  b = await chromium.launch({ channel: 'msedge', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+  const plan = { what: 'a red car', price: 450000000, by: (new Date().getFullYear() + 1) + '-12-01', have: 61234500, log: [], keep: null, slow: 40000000, good: 160000000, must: 35000000, code: 'NGN', pic: null };
+  for (const [name, w, h] of [['wide', 1100, 800], ['phone', 375, 780]]) {
+    const c = await b.newContext({ viewport: { width: w, height: h }, permissions: ['microphone'] }), p = await c.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); await p.addInitScript(x => localStorage.plan || localStorage.setItem('plan', x), JSON.stringify(plan));
+    await p.goto(U); await p.waitForSelector('#mic:not([hidden])', { timeout: 8000 }); await p.locator('#mic').scrollIntoViewIfNeeded(); let spoke = null; p.on('request', r => { if (r.url().endsWith('/api/speak')) spoke = JSON.parse(r.postData()).text; });
+    ok(name + ' has a name for screen readers', await p.getAttribute('#mic', 'aria-label') === 'Talk'); await p.click('#mic'); await p.waitForSelector('#mic.on'); ok(name + ' says it is listening', (await p.textContent('#micn')).includes('Listening')); await p.waitForTimeout(1200); await p.screenshot({ path: out + '-' + name + '.png' }); await p.click('#mic');
+    await p.waitForFunction(() => document.getElementById('talk').innerText.includes('200,000 landed'), null, { timeout: 9000 }).catch(() => {}); const t = await p.innerText('#talk'); ok(name + ' my words show', t.includes('two hundred thousand naira'), t); ok(name + ' it is answered', t.includes('200,000 landed'), t); await p.waitForTimeout(500); ok(name + ' it speaks back', spoke && spoke.includes('200,000 landed'), spoke); ok(name + ' ready again', await p.isEnabled('#mic') && await p.isHidden('#micn'), await p.textContent('#micn'));
+    ok(name + ' nothing sideways', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); ok(name + ' says who helps', (await p.innerText('body')).includes('Deepgram')); await p.screenshot({ path: out + '-' + name + '2.png' }); ok(name + ' says what a call sends', (await p.innerText('body')).includes('amounts, dates and goal')); ok(name + ' no errors', !errs.length, errs.join()); await c.close();
+  }
+} finally { await b?.close(); try { execSync(`taskkill /pid ${app.pid} /t /f`, { stdio: 'ignore' }); } catch { } }
+console.log(`${n - no.length} of ${n} passed`); process.exit(no.length ? 1 : 0);
